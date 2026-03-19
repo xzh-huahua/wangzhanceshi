@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>今日日期时间与天气</title>
+    <style>
+        :root {
+            --bg-color: #f0f4f8;
+            --card-bg: #ffffff;
+            --text-primary: #333333;
+            --text-secondary: #666666;
+            --accent-color: #3498db;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            color: var(--text-primary);
+        }
+
+        .container {
+            background-color: var(--card-bg);
+            padding: 40px;
+            border-radius: 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            text-align: center;
+            max-width: 400px;
+            width: 90%;
+            transition: transform 0.3s ease;
+        }
+
+        .container:hover {
+            transform: translateY(-5px);
+        }
+
+        h1 {
+            font-size: 1.2rem;
+            color: var(--text-secondary);
+            margin-bottom: 10px;
+            font-weight: normal;
+        }
+
+        .time-display {
+            font-size: 3rem;
+            font-weight: bold;
+            color: var(--accent-color);
+            margin: 10px 0;
+            font-variant-numeric: tabular-nums; /* 防止数字跳动 */
+        }
+
+        .date-display {
+            font-size: 1.2rem;
+            color: var(--text-secondary);
+            margin-bottom: 30px;
+        }
+
+        .weather-info {
+            border-top: 1px solid #eee;
+            padding-top: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .temp {
+            font-size: 2.5rem;
+            font-weight: bold;
+        }
+
+        .condition {
+            font-size: 1.1rem;
+            color: var(--text-secondary);
+            text-transform: capitalize;
+        }
+
+        .details {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+            margin-top: 10px;
+        }
+
+        .loading {
+            font-size: 0.9rem;
+            color: #999;
+            font-style: italic;
+        }
+
+        .error {
+            color: #e74c3c;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <!-- 日期部分 -->
+        <h1>今天是</h1>
+        <div class="date-display" id="date">加载中...</div>
+        
+        <!-- 时间部分 -->
+        <div class="time-display" id="time">--:--:--</div>
+
+        <!-- 天气部分 -->
+        <div class="weather-info">
+            <div id="weather-loading" class="loading">正在定位并获取天气...</div>
+            <div id="weather-error" class="error" style="display:none;"></div>
+            
+            <div id="weather-content" style="display:none;">
+                <div class="temp"><span id="temp">--</span>°C</div>
+                <div class="condition" id="condition">--</div>
+                <div class="details">
+                    <span>💨 风速: <span id="wind">--</span> km/h</span>
+                    <span>💧 湿度: <span id="humidity">--</span>%</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 1. 更新时间与日期函数
+        function updateDateTime() {
+            const now = new Date();
+            
+            // 格式化时间 (HH:MM:SS)
+            const timeString = now.toLocaleTimeString('zh-CN', { hour12: false });
+            document.getElementById('time').textContent = timeString;
+
+            // 格式化日期 (YYYY年MM月DD日 星期X)
+            const dateOptions = { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' };
+            const dateString = now.toLocaleDateString('zh-CN', dateOptions);
+            document.getElementById('date').textContent = dateString;
+        }
+
+        // 2. 获取天气函数 (使用 Open-Meteo API)
+        async function getWeather(lat, lon) {
+            const loadingEl = document.getElementById('weather-loading');
+            const errorEl = document.getElementById('weather-error');
+            const contentEl = document.getElementById('weather-content');
+
+            try {
+                // Open-Meteo API 不需要 Key，直接通过经纬度查询
+                const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=auto`;
+                
+                const response = await fetch(url);
+                if (!response.ok) throw new Error('天气数据获取失败');
+                
+                const data = await response.json();
+                const current = data.current;
+
+                // 更新界面
+                document.getElementById('temp').textContent = Math.round(current.temperature_2m);
+                document.getElementById('wind').textContent = current.wind_speed_10m;
+                document.getElementById('humidity').textContent = current.relative_humidity_2m;
+                document.getElementById('condition').textContent = getWeatherDescription(current.weather_code);
+
+                // 切换显示状态
+                loadingEl.style.display = 'none';
+                contentEl.style.display = 'block';
+
+            } catch (error) {
+                console.error(error);
+                loadingEl.style.display = 'none';
+                errorEl.textContent = "无法获取天气信息，请检查网络连接。";
+                errorEl.style.display = 'block';
+            }
+        }
+
+        // 3. 简单的天气代码翻译 (WMO Weather interpretation codes)
+        function getWeatherDescription(code) {
+            const codes = {
+                0: "晴朗",
+                1: "主要晴朗",
+                2: "多云",
+                3: "阴天",
+                45: "雾",
+                48: "沉积雾凇",
+                51: "毛毛雨",
+                53: "中度毛毛雨",
+                55: "密集毛毛雨",
+                61: "小雨",
+                63: "中雨",
+                65: "大雨",
+                71: "小雪",
+                73: "中雪",
+                75: "大雪",
+                80: "小阵雨",
+                81: "中阵雨",
+                82: "大阵雨",
+                95: "雷雨",
+                96: "雷雨伴冰雹",
+                99: "强雷雨伴冰雹"
+            };
+            return codes[code] || "未知天气";
+        }
+
+        // 4. 初始化
+        function init() {
+            // 立即执行一次，然后每秒更新
+            updateDateTime();
+            setInterval(updateDateTime, 1000);
+
+            // 获取地理位置
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        const lat = position.coords.latitude;
+                        const lon = position.coords.longitude;
+                        getWeather(lat, lon);
+                    },
+                    (error) => {
+                        document.getElementById('weather-loading').style.display = 'none';
+                        let msg = "";
+                        switch(error.code) {
+                            case error.PERMISSION_DENIED:
+                                msg = "用户拒绝了位置请求，无法获取当地天气。";
+                                break;
+                            case error.POSITION_UNAVAILABLE:
+                                msg = "位置信息不可用。";
+                                break;
+                            case error.TIMEOUT:
+                                msg = "获取位置超时。";
+                                break;
+                            default:
+                                msg = "发生未知错误。";
+                                break;
+                        }
+                        document.getElementById('weather-error').textContent = msg;
+                        document.getElementById('weather-error').style.display = 'block';
+                    }
+                );
+            } else {
+                document.getElementById('weather-loading').style.display = 'none';
+                document.getElementById('weather-error').textContent = "您的浏览器不支持地理位置功能。";
+                document.getElementById('weather-error').style.display = 'block';
+            }
+        }
+
+        // 启动
+        init();
+    </script>
+</body>
+</html>
